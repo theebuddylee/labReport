@@ -16,7 +16,7 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 from dotenv import load_dotenv
 from lab_preload import (accept_api_payload, clear_patient_state, sync_form_state, remember_result, fingerprint, finite_number)
-from lab_saturation_units import REPORT_BUILD, prepare_api_import
+from lab_saturation_import import REPORT_BUILD, prepare_api_import
 from lab_reviewed_markers import ( A1C_UPLOAD_PATTERN, build_report_catalog,
                                   is_a1c_name, prepare_uploaded_values,
                                   resolve_uploaded_marker, uploaded_a1c_unit)

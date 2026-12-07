@@ -5,11 +5,11 @@ from lab_preload import resolve_api_marker
 from lab_reviewed_markers import prepare_api_import as prepare_prior_import
 
 SATURATION = 'Transferrin Saturation'
-REPORT_BUILD = '2026-12-07.6'
+REPORT_BUILD = '2026-12-07.7'
 
 
 def _percent(label):
-    return isinstance(label, str) and label.strip().casefold() in ('%', 'percent')
+    return isinstance(label, str) and ' '.join(label.casefold().split()) in ('%', 'percent', '% saturation')
 
 
 def _normalize_quantity(quantity, *, interval=False):
