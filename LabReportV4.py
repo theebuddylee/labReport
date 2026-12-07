@@ -17,7 +17,7 @@ from fpdf.enums import XPos, YPos
 from dotenv import load_dotenv
 from lab_preload import (accept_api_payload, clear_patient_state, sync_form_state, remember_result, fingerprint, finite_number, prepare_api_import)
 from lab_catalog import build_lab_catalog
-from lab_reference import score_lab_results, classify_result, reference_label, assess_result, parse_interval
+from lab_reference import score_lab_results, classify_result, reference_label, assess_result, chart_ranges
 
 # Load environment variables for local testing
 load_dotenv()
@@ -645,21 +645,14 @@ if selected_markers:
             st.caption(f"Assay: {info.get('source_method') or info.get('assay_method')} · Laboratory: {info.get('lab_source', 'Not supplied')}")
 
 # Visualization Functions
-def parse_range(range_str):
-    bounds = parse_interval(range_str)
-    if bounds and bounds['low'] is not None and bounds['high'] is not None:
-        return bounds['low'], bounds['high']
-    return None, None
-
-
-def create_range_chart(marker_name, units, clinical_range, optimal_range, user_value, temporary_target=False):
-    clinical_min, clinical_max = parse_range(clinical_range)
-    optimal_min, optimal_max = parse_range(optimal_range)
+def create_range_chart(marker_name, units, clinical_bounds, optimal_bounds, user_value, temporary_target=False):
+    if clinical_bounds is None or optimal_bounds is None:
+        return None
+    clinical_min, clinical_max = clinical_bounds
+    optimal_min, optimal_max = optimal_bounds
     try:
         user_numeric = float(user_value)
-    except ValueError:
-        return None
-    if None in (clinical_min, clinical_max, optimal_min, optimal_max):
+    except (TypeError, ValueError):
         return None
     overall_min = min(clinical_min, optimal_min, user_numeric)
     overall_max = max(clinical_max, optimal_max, user_numeric)
@@ -881,15 +874,12 @@ if st.button("Generate PDF"):
                     user_numeric = float(value)
                     dot_color = None
                     assessment = assess_result(user_numeric, available_markers[marker])
-                    clinical_min, clinical_max = parse_range(available_markers[marker]['clinical_range'])
-                    optimal_min, optimal_max = parse_range(available_markers[marker]['optimal_range'])
+                    clinical_bounds, optimal_bounds, uses_chart_fallback = chart_ranges(available_markers[marker])
                     dot_color = {'optimal':(6,182,212), 'clinical':(255,165,0), 'outside':(255,85,85)}.get(assessment['category'])
                     fig = create_range_chart(
                         marker,
                         available_markers[marker]['units'],
-                        available_markers[marker]['clinical_range'],
-                        available_markers[marker]['optimal_range'],
-                        user_numeric, temporary_target=available_markers[marker].get('optimal_origin') == 'new'
+                        clinical_bounds, optimal_bounds, user_numeric, temporary_target=available_markers[marker].get('optimal_origin') == 'new'
                     ) if assessment['points'] is not None else None
                     if fig:
                         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmpfile:
@@ -919,6 +909,9 @@ if st.button("Generate PDF"):
                         note = ('Not scored: ' + assessment['reason']) if assessment['points'] is None else 'Clinical and Optimal ranges shown below.'
                         pdf.multi_cell(0, 7, note, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
                         pdf.ln(1)
+                    if fig and uses_chart_fallback:
+                        pdf.multi_cell(0, 7, "Chart uses the configured clinical range. The lab reference is shown below.",
+                                       new_x=XPos.LMARGIN, new_y=YPos.NEXT)
                     clinical_label = "Lab Reference:"
                     set_font_with_fallback(pdf, "Exo2", "", 14, clinical_label)
                     pdf.set_text_color(115, 115, 115)

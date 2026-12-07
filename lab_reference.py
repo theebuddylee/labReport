@@ -70,6 +70,27 @@ def reference_from_api(row, compatible_unit):
     return {'clinical_range': text, 'reference_bounds': bounds,
             'reference_note': 'Reported laboratory reference interval.' if bounds else 'No established numeric laboratory reference interval.'}
 
+def chart_bounds(bounds):
+    """Return two finite, ordered bounds; a threshold is not a band."""
+    if not isinstance(bounds, dict):
+        return None
+    low, high = numeric(bounds.get('low')), numeric(bounds.get('high'))
+    return (low, high) if low is not None and high is not None and low <= high else None
+
+
+def chart_ranges(info):
+    """Choose plotting ranges without changing the assessment."""
+    if not info.get('clinical_units_compatible', True):
+        return None, None, False
+    reference = (info['reference_bounds'] if 'reference_bounds' in info
+                 else parse_interval(info.get('clinical_range')))
+    clinical = chart_bounds(reference)
+    fallback = chart_bounds(info.get('chart_clinical_fallback')) if clinical is None else None
+    optimal = (info.get('optimal_reference_bounds') if info.get('optimal_origin') == 'new'
+               else parse_interval(info.get('optimal_range')))
+    return clinical if clinical is not None else fallback, chart_bounds(optimal), fallback is not None
+
+
 def classify_result(value, info):
     value = numeric(value)
     if value is None:
