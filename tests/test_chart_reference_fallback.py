@@ -131,12 +131,12 @@ class ChartReferenceFallbackTests(unittest.TestCase):
         app = Path(__file__).resolve().parents[1] / 'LabReportV4.py'
         tree = ast.parse(app.read_text(encoding='utf-8'))
         imports = [n for n in tree.body if isinstance(n, ast.ImportFrom)
-                   and n.module in ('lab_reference', 'lab_preload', 'lab_chart_display', 'lab_marker_matching', 'lab_reviewed_markers', 'lab_saturation_import', 'lab_chart_presentation')]
+                   and n.module in ('lab_reference', 'lab_preload', 'lab_chart_display', 'lab_marker_matching', 'lab_reviewed_markers', 'lab_saturation_import', 'lab_chart_presentation', 'lab_estradiol_scoring')]
         namespace = {}
         exec(compile(ast.Module(body=imports, type_ignores=[]), str(app), 'exec'), namespace)
         self.assertTrue(callable(namespace['chart_presentation']))
         self.assertTrue(callable(namespace['prepare_api_import']))
-        self.assertIs(namespace['assess_result'], lab_reference.assess_result)
+        self.assertIs(namespace['assess_using_reported_range'], lab_reference.assess_result)
         self.assertIsNot(namespace['prepare_api_import'], lab_preload.prepare_api_import)
 
     def test_actual_chart_renderer_can_export_synthetic_fallback(self):

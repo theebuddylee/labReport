@@ -16,12 +16,12 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 from dotenv import load_dotenv
 from lab_preload import (accept_api_payload, clear_patient_state, sync_form_state, remember_result, fingerprint, finite_number)
-from lab_saturation_import import prepare_api_import
+from lab_estradiol_scoring import REPORT_BUILD, assess_result, prepare_api_import, score_lab_results
 from lab_reviewed_markers import ( A1C_UPLOAD_PATTERN, build_report_catalog,
                                   is_a1c_name, prepare_uploaded_values,
                                   resolve_uploaded_marker, uploaded_a1c_unit)
-from lab_reference import score_lab_results, classify_result, reference_label, assess_result
-from lab_chart_presentation import REPORT_BUILD, chart_presentation
+from lab_reference import assess_result as assess_using_reported_range, reference_label
+from lab_chart_presentation import chart_presentation
 
 # Load environment variables for local testing
 load_dotenv()
@@ -645,6 +645,8 @@ if selected_markers:
                 st.caption('Unscored: ' + assessment['reason'])
         else:
             st.caption(f"Assessment: {assessment['category'].capitalize()} ({assessment['points']:g} points)")
+            if assessment.get('catalog_scored'):
+                st.caption("Scored using the Women catalog clinical range, not a lab-provided interval.")
         if info.get('assumed_ratio_unit'):
             st.caption('Dimensionless BUN/Creatinine ratio: an absent API unit is accepted for this marker.')
         if info.get('assay_method') or info.get('source_method'):
@@ -694,7 +696,8 @@ def log_analytics(selected_manager, selected_markers, lab_results, available_mar
         timestamp = datetime.now(local_timezone).strftime("%Y-%m-%d %H:%M:%S")
         for marker in selected_markers:
             user_value = lab_results.get(marker)
-            assessment = assess_result(user_value, available_markers[marker])
+            # Keep existing analytics based on lab intervals, not catalog substitutions.
+            assessment = assess_using_reported_range(user_value, available_markers[marker])
             if assessment['points'] is None:
                 continue
             try:
@@ -923,6 +926,9 @@ if st.button("Generate PDF"):
                         pdf.ln(1)
                     if fig and uses_chart_fallback:
                         pdf.multi_cell(0, 7, "Chart uses the configured clinical range. The lab reference is shown below.",
+                                       new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+                    if assessment.get('catalog_scored'):
+                        pdf.multi_cell(0, 7, "Scored using the Women catalog clinical range, not a lab-provided interval.",
                                        new_x=XPos.LMARGIN, new_y=YPos.NEXT)
                     if fig and assessment['points'] is None:
                         pdf.multi_cell(0, 7, "Not scored: " + assessment['reason'],
