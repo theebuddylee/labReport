@@ -4,7 +4,7 @@ import json
 import math
 import re
 from copy import deepcopy
-from lab_reference import chart_bounds, parse_interval, reference_from_api
+from lab_reference import reference_from_api
 
 CBC_LOINC = {
     '770-8': ('Neutrophils', '%'), '751-8': ('Neutrophils', 'absolute'),
@@ -155,35 +155,6 @@ def units_match(marker, units, expected):
         return expected in ratios and all(u in ratios for u in units)
     return bool(units) and bool(expected) and all(u == expected for u in units)
 
-def catalog_chart_fallback(marker, row, reference, info, result_unit):
-    """Use the full configured range only for clean missing or one-sided API bounds."""
-    bounds = reference.get('reference_bounds')
-    if bounds is None:
-        raw = row.get('reference_range')
-        if not ((raw is None and reference.get('clinical_range') == 'Not supplied')
-                or (raw == {} and reference.get('clinical_range') == 'Not established')):
-            return None
-    elif (bounds.get('low') is None) == (bounds.get('high') is None):
-        return None
-    if (info.get('optimal_origin') in ('new', 'unresolved')
-            or not info.get('optimal_identity_confirmed', True)
-            or not info.get('clinical_units_compatible', True)):
-        return None
-    # Require source evidence for an assay-specific match, not a catalog default.
-    assay = info.get('assay_method')
-    if assay:
-        reported_method = str(row.get('method') or '').strip().casefold()
-        pattern = r'(?<!\w)' + re.escape(assay.casefold()) + r'(?!\w)'
-        source_marker = str(row.get('marker') or '').casefold()
-        if not re.search(pattern, reported_method or source_marker):
-            return None
-    catalog_unit = info.get('clinical_units') or info.get('units')
-    if not result_unit or not catalog_unit or not units_match(marker, [catalog_unit], result_unit):
-        return None
-    catalog_bounds = parse_interval(info.get('clinical_range'))
-    return catalog_bounds if chart_bounds(catalog_bounds) is not None else None
-
-
 def prepare_api_import(batch, manual_map, available_markers):
     available_markers = deepcopy(available_markers)
     values, issues, candidates = {}, [], {}
@@ -228,10 +199,6 @@ def prepare_api_import(batch, manual_map, available_markers):
                              optimal_reference_bounds=reference['reference_bounds'], optimal_units_compatible=True)
         else:
             reference['optimal_units_compatible'] = units_match(marker, [info.get('optimal_units', info.get('units'))], expected)
-        if not reason:
-            fallback = catalog_chart_fallback(marker, row, reference, info, result_unit)
-            if fallback:
-                reference['chart_clinical_fallback'] = fallback
         candidates.setdefault(marker, []).append((value, reason, reference))
     for marker, rows in candidates.items():
         reasons = {reason for _, reason, _ in rows if reason}
