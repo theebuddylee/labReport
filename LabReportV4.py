@@ -16,10 +16,11 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 from dotenv import load_dotenv
 from lab_preload import (accept_api_payload, clear_patient_state, sync_form_state, remember_result, fingerprint, finite_number)
-from lab_direct_assay_units import REPORT_BUILD, build_report_catalog
+from lab_reviewed_markers import (REPORT_BUILD, A1C_UPLOAD_PATTERN, build_report_catalog,
+                                  is_a1c_name, prepare_api_import, prepare_uploaded_values,
+                                  resolve_uploaded_marker, uploaded_a1c_unit)
 from lab_reference import score_lab_results, classify_result, reference_label, assess_result
 from lab_chart_display import chart_ranges
-from lab_marker_matching import prepare_api_import, resolve_uploaded_marker
 
 # Load environment variables for local testing
 load_dotenv()
@@ -404,23 +405,25 @@ def filter_metadata(text):
 
 def parse_marker_values(text):
     pattern = re.compile(
-        r'^([A-Za-z][A-Za-z\s\(\),./-]+?)(?:\s+\$\^\{[^{}]*\}\$)?(?:\s+0[1-3])?\s+([><]?\d+(?:\.\d+)?)(?:\s+.*)?$',
+        r'^(' + A1C_UPLOAD_PATTERN + r'|[A-Za-z][A-Za-z\s\(\),./-]+?)'
+        r'(?:\s+\$\^\{[^{}]*\}\$)?(?:\s+0[1-3])?\s+([><]?\d+(?:\.\d+)?)(?:[ \t]+([^\r\n]*))?[ \t]*$',
         re.MULTILINE
     )
     matches = pattern.findall(text)
     marker_values = []
     seen_markers = {}
-    for marker, value in matches:
+    for marker, value, suffix in matches:
         marker = re.sub(r'\$\^\{[^{}]*\}\$', '', marker).strip()
         if marker == "Sex Horm Binding Glob":
             marker = "Sex Horm Binding Glob, Serum"
-        marker = manual_map.get(marker, marker)
-        if marker not in seen_markers:
+        a1c = is_a1c_name(marker)
+        marker = marker if a1c else manual_map.get(marker, marker)
+        if a1c or marker not in seen_markers:
             seen_markers[marker] = True
             marker_values.append({
                 "Marker": marker,
                 "Value": value,
-                "Units": "N/A",
+                "Units": uploaded_a1c_unit(suffix) if a1c else "N/A",
                 "Reference Interval": "N/A"
             })
     return marker_values
@@ -536,7 +539,7 @@ if uploaded_file:
             st.subheader("Extracted Lab Results from File")
             df_extracted = pd.DataFrame(extracted_data)
             st.dataframe(df_extracted)
-            extracted_markers_dict = {item["Marker"]: str(item["Value"]) for item in extracted_data}
+            extracted_markers_dict = prepare_uploaded_values(extracted_data)
             st.session_state.extracted_markers_dict = extracted_markers_dict
         else:
             st.session_state.extracted_markers_dict = {}

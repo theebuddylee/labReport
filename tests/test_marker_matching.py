@@ -16,7 +16,9 @@ tree = ast.parse((ROOT / 'LabReportV4.py').read_text())
 names = {'filter_metadata', 'parse_marker_values', 'normalize_marker'}
 nodes = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in names)
          or (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'manual_map' for t in n.targets))]
-app = {'re': re}
+from lab_reviewed_markers import A1C_UPLOAD_PATTERN, is_a1c_name, uploaded_a1c_unit
+app = {'re': re, 'A1C_UPLOAD_PATTERN': A1C_UPLOAD_PATTERN, 'is_a1c_name': is_a1c_name,
+       'uploaded_a1c_unit': uploaded_a1c_unit}
 exec(compile(ast.Module(body=nodes, type_ignores=[]), 'LabReportV4.py', 'exec'), app)
 
 
