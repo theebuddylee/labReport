@@ -18,7 +18,8 @@ from dotenv import load_dotenv
 from lab_preload import (accept_api_payload, clear_patient_state, sync_form_state, remember_result, fingerprint, finite_number)
 from lab_catalog import build_lab_catalog
 from lab_reference import score_lab_results, classify_result, reference_label, assess_result
-from lab_chart_display import CHART_BUILD, chart_ranges, prepare_api_import
+from lab_chart_display import chart_ranges
+from lab_marker_matching import MATCHING_BUILD, prepare_api_import, resolve_uploaded_marker
 
 # Load environment variables for local testing
 load_dotenv()
@@ -62,7 +63,7 @@ if "authenticated" not in st.session_state:
 if not st.session_state.authenticated:
     st.markdown("# Welcome to Lab Results Report Generator")
     st.info("This app is currently in limited access mode.")
-    st.caption(f"Chart build {CHART_BUILD}")
+    st.caption(f"Chart build {MATCHING_BUILD}")
 
     password = st.text_input("Enter access password", type="password", key="pwd_input")
 
@@ -569,7 +570,7 @@ if lab_markers:
     selected_group = st.selectbox("Choose a group:", groups, index=groups.index('Men') if 'Men' in groups else 0)
     st.session_state.selected_group = selected_group
     available_markers = lab_markers[selected_group]
-    api_values, api_issues, available_markers = prepare_api_import(selected_api_batch, manual_map, available_markers)
+    api_values, api_issues, available_markers = prepare_api_import(selected_api_batch, manual_map, available_markers, selected_group)
     st.session_state.api_markers_dict = api_values
     for issue in api_issues:
         st.warning(issue)
@@ -588,10 +589,9 @@ if lab_markers:
     matched_values = {}
     unmatched = []
     for name, value in combined.items():
-        marker = manual_map.get(name, name)
-        if marker not in available_markers and not api_batches:
-            matches = [m for m in available_markers if normalize_marker(m) == normalize_marker(name)]
-            marker = matches[0] if len(matches) == 1 else None
+        # API results already use canonical catalog keys after unit validation.
+        marker = (name if api_batches else resolve_uploaded_marker(
+            name, manual_map, available_markers, selected_group, normalize_marker))
         if marker in available_markers and finite_number(value) is not None:
             matched_values[marker] = finite_number(value)
         else:
