@@ -16,12 +16,12 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 from dotenv import load_dotenv
 from lab_preload import (accept_api_payload, clear_patient_state, sync_form_state, remember_result, fingerprint, finite_number)
-from lab_saturation_import import REPORT_BUILD, prepare_api_import
+from lab_saturation_import import prepare_api_import
 from lab_reviewed_markers import ( A1C_UPLOAD_PATTERN, build_report_catalog,
                                   is_a1c_name, prepare_uploaded_values,
                                   resolve_uploaded_marker, uploaded_a1c_unit)
 from lab_reference import score_lab_results, classify_result, reference_label, assess_result
-from lab_chart_display import chart_ranges
+from lab_chart_presentation import REPORT_BUILD, chart_presentation
 
 # Load environment variables for local testing
 load_dotenv()
@@ -651,7 +651,8 @@ if selected_markers:
             st.caption(f"Assay: {info.get('source_method') or info.get('assay_method')} · Laboratory: {info.get('lab_source', 'Not supplied')}")
 
 # Visualization Functions
-def create_range_chart(marker_name, units, clinical_bounds, optimal_bounds, user_value, temporary_target=False):
+def create_range_chart(marker_name, units, clinical_bounds, optimal_bounds, user_value,
+                       temporary_target=False, catalog_band=False, unscored=False):
     if clinical_bounds is None or optimal_bounds is None:
         return None
     clinical_min, clinical_max = clinical_bounds
@@ -670,10 +671,12 @@ def create_range_chart(marker_name, units, clinical_bounds, optimal_bounds, user
     optimal_y = 0.0
     clinical_y = optimal_y + bar_height
     ax.broken_barh([(clinical_min, clinical_max - clinical_min)], (clinical_y, bar_height),
-                   facecolors=in_range_color, edgecolor='none', label='Clinical Range')
+                   facecolors=in_range_color, edgecolor='none',
+                   label='Catalog Clinical Range' if catalog_band else 'Clinical Range')
     ax.broken_barh([(optimal_min, optimal_max - optimal_min)], (optimal_y, bar_height),
                    facecolors=PRIMARY_COLOR, edgecolor='none', label='Optimal (temporary)' if temporary_target else 'Optimal Range')
-    ax.axvline(user_numeric, color=vibrant_red, linewidth=3, label='Your Value')
+    ax.axvline(user_numeric, color='#555555' if unscored else vibrant_red, linewidth=3,
+               label='Your Value (unscored)' if unscored else 'Your Value')
     ax.set_xlim(x_min, x_max)
     ax.set_ylim(0, clinical_y + bar_height)
     ax.set_yticks([])
@@ -880,13 +883,16 @@ if st.button("Generate PDF"):
                     user_numeric = float(value)
                     dot_color = None
                     assessment = assess_result(user_numeric, available_markers[marker])
-                    clinical_bounds, optimal_bounds, uses_chart_fallback = chart_ranges(available_markers[marker])
+                    display = chart_presentation(available_markers[marker], assessment)
                     dot_color = {'optimal':(6,182,212), 'clinical':(255,165,0), 'outside':(255,85,85)}.get(assessment['category'])
-                    fig = create_range_chart(
-                        marker,
-                        available_markers[marker]['units'],
-                        clinical_bounds, optimal_bounds, user_numeric, temporary_target=available_markers[marker].get('optimal_origin') == 'new'
-                    ) if assessment['points'] is not None else None
+                    fig = None
+                    if display is not None:
+                        clinical_bounds, optimal_bounds, uses_chart_fallback, unscored_chart = display
+                        fig = create_range_chart(
+                            marker, available_markers[marker]['units'], clinical_bounds, optimal_bounds,
+                            user_numeric, temporary_target=available_markers[marker].get('optimal_origin') == 'new',
+                            catalog_band=uses_chart_fallback, unscored=unscored_chart
+                        )
                     if fig:
                         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmpfile:
                             chart_file = tmpfile.name
@@ -917,6 +923,9 @@ if st.button("Generate PDF"):
                         pdf.ln(1)
                     if fig and uses_chart_fallback:
                         pdf.multi_cell(0, 7, "Chart uses the configured clinical range. The lab reference is shown below.",
+                                       new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+                    if fig and assessment['points'] is None:
+                        pdf.multi_cell(0, 7, "Not scored: " + assessment['reason'],
                                        new_x=XPos.LMARGIN, new_y=YPos.NEXT)
                     clinical_label = "Lab Reference:"
                     set_font_with_fallback(pdf, "Exo2", "", 14, clinical_label)
