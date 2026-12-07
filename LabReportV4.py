@@ -16,10 +16,10 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 from dotenv import load_dotenv
 from lab_preload import (accept_api_payload, clear_patient_state, sync_form_state, remember_result, fingerprint, finite_number)
-from lab_catalog import build_lab_catalog
+from lab_direct_assay_units import REPORT_BUILD, build_report_catalog
 from lab_reference import score_lab_results, classify_result, reference_label, assess_result
 from lab_chart_display import chart_ranges
-from lab_marker_matching import MATCHING_BUILD, prepare_api_import, resolve_uploaded_marker
+from lab_marker_matching import prepare_api_import, resolve_uploaded_marker
 
 # Load environment variables for local testing
 load_dotenv()
@@ -63,7 +63,7 @@ if "authenticated" not in st.session_state:
 if not st.session_state.authenticated:
     st.markdown("# Welcome to Lab Results Report Generator")
     st.info("This app is currently in limited access mode.")
-    st.caption(f"Chart build {MATCHING_BUILD}")
+    st.caption(f"Chart build {REPORT_BUILD}")
 
     password = st.text_input("Enter access password", type="password", key="pwd_input")
 
@@ -132,7 +132,7 @@ def load_json_from_github(filename):
         st.error(f"Could not load {filename}. Please try again.")
     return {}
 contact_info = load_json_from_github("contact_info.json")
-lab_markers = build_lab_catalog(load_json_from_github("lab_markers.json"))
+lab_markers = build_report_catalog(load_json_from_github("lab_markers.json"))
 
 # Database Initialization
 try:
